@@ -26,8 +26,7 @@ export type VoiceLocale = (typeof VOICE_LOCALES)[number];
 export const VOICE_AUDIO_TYPES = ["audio/aac", "audio/mp4", "audio/wav", "audio/mpeg", "audio/ogg", "audio/webm"] as const;
 export type VoiceAudioType = (typeof VOICE_AUDIO_TYPES)[number];
 export const VOICE_LIMITS = {
-  // Guests get a short taste before phone sign-in; signed-in people get a quiet fair-use cap.
-  guestTurns: 10, guestTurnsPerHourGlobal: 300, accountTurnsPerDay: 300,
+  guestTurnsPerHourGlobal: 300, accountTurnsPerDay: 300,
   audioBytes: 3 * 1024 * 1024, audioSeconds: 90, textChars: 2_000, transcriptChars: 4_000, replyChars: 1_500,
   summaryChars: 1_000, cityChars: 100, historyTurns: 20, turnsPerConversation: 1_000,
   timeoutMs: 45_000, leaseMs: 60_000, dayMs: 24 * 60 * 60 * 1000, guestTokenChars: 64,

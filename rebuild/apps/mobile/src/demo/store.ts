@@ -103,7 +103,7 @@ function conversation() {
   return {
     _id: CONVERSATION_ID,
     isGuest: false,
-    guestTurnsLeft: 99,
+    guestTurnsLeft: null,
     turnCount: state.turns.length,
     turns: state.turns,
     bookings: state.bookings,

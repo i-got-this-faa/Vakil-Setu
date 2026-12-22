@@ -59,7 +59,6 @@ export function TalkScreen({ locale }: { locale: VoiceLocale }) {
   const [sending, setSending] = useState(false);
   const [starting, setStarting] = useState(false);
   const [notice, setNotice] = useState("");
-  const [guestLimit, setGuestLimit] = useState(false);
   const [typing, setTyping] = useState(false);
   const [attaching, setAttaching] = useState(false);
   const [draft, setDraft] = useState("");
@@ -82,18 +81,14 @@ export function TalkScreen({ locale }: { locale: VoiceLocale }) {
       if (result.conversationId) setConversationId(result.conversationId);
       if (result.kind === "unavailable") {
         awaitingSpeech.current = null;
-        if (result.reason === "guest_limit") setGuestLimit(true);
-        else {
-          // A failed turn already shows its message under the question; only show a separate notice otherwise.
-          if (!result.turnId) setNotice(failureText(result.reason, phrases));
-          speaker.speak("notice", failureText(result.reason, phrases));
-        }
+        // A failed turn already shows its message under the question; only show a separate notice otherwise.
+        if (!result.turnId) setNotice(failureText(result.reason, phrases));
+        speaker.speak("notice", failureText(result.reason, phrases));
       }
     } catch (error) {
       awaitingSpeech.current = null;
       const code = error instanceof ConvexError && typeof error.data === "object" && error.data !== null && "code" in error.data ? String(error.data.code) : "";
       if (code === "NOT_FOUND") setConversationId(null);
-      if (code === "ONBOARDING_REQUIRED") router.push("/sign-in");
       setNotice(phrases.error);
     } finally {
       setSending(false);
@@ -127,11 +122,6 @@ export function TalkScreen({ locale }: { locale: VoiceLocale }) {
     greeted.current = true;
     speaker.speak("greeting", phrases.greeting);
   }, [speaker, empty, conversationId, data, phrases.greeting]);
-
-  const outOfGuestTurns = guestLimit || (data?.isGuest === true && data.guestTurnsLeft === 0);
-  useEffect(() => {
-    if (account.kind === "ready") setGuestLimit(false);
-  }, [account.kind]);
 
   const scroll = useRef<ScrollViewInstance>(null);
   const suggestLawyer = data?.profile.suggestLawyer === true;
@@ -177,12 +167,11 @@ export function TalkScreen({ locale }: { locale: VoiceLocale }) {
     setNotice("");
     speaker.stop();
     try {
-      // Guest sends already create conversations; retain the guest token and its server-side allowance.
+      // Guest sends create conversations on demand with the same guest token.
       const id = account.kind === "ready" ? await startNew({ locale, consent: true }) : null;
       awaitingSpeech.current = null;
       greeted.current = false;
       setDraft("");
-      setGuestLimit(account.kind === "guest" && outOfGuestTurns);
       setConversationId(id);
     } catch (error) {
       setNotice(convexErrorMessage(error));
@@ -268,7 +257,7 @@ export function TalkScreen({ locale }: { locale: VoiceLocale }) {
         <View style={styles.dock}>
           {guestSignInRequired ? null : <BigButton icon="briefcase" label={phrases.talkToLawyer} tone={suggestLawyer ? "lawyer" : "plain"} disabled={busy}
             onPress={() => void submit({ kind: "booking", action: "find", label: phrases.bookLawyer })} />}
-          {guestSignInRequired || outOfGuestTurns ? (
+          {guestSignInRequired ? (
             <Card tone="warn">
               <Plain rtl={rtl}>{phrases.guestLimit}</Plain>
               <BigButton icon="call" label={phrases.signIn} onPress={() => router.push("/sign-in")} />
@@ -310,7 +299,7 @@ export function TalkScreen({ locale }: { locale: VoiceLocale }) {
               </View>
             </View>
           )}
-          {!guestSignInRequired && !outOfGuestTurns && !typing ? (
+          {!guestSignInRequired && !typing ? (
             <Text style={styles.micLabel}>
               {recording ? `${phrases.listening}  ${Math.floor(recorder.elapsedMs / 1000)}s` : busy ? phrases.thinking : phrases.tapToSpeak}
             </Text>
@@ -389,8 +378,9 @@ function BookingCard({ card, active, signedIn, rtl, locale, phrases, onChoose }:
 }) {
   const tag = speechTagFor(locale);
   const languageName = (code: string) => (VOICE_LOCALES as readonly string[]).includes(code) ? phrasesFor(code as VoiceLocale).name : code;
-  const choice = (key: string, number: number, title: string, lines: string[], input: BookingInput) => (
-    <Pressable key={key} accessibilityRole="button" accessibilityLabel={`${number}. ${title}`} accessibilityState={{ disabled: !active }} disabled={!active}
+  // Each saved reply has a fixed choice order, and the server selects by that option number.
+  const choice = (number: number, title: string, lines: string[], input: BookingInput) => (
+    <Pressable key={number} accessibilityRole="button" accessibilityLabel={`${number}. ${title}`} accessibilityState={{ disabled: !active }} disabled={!active}
       onPress={() => onChoose(input)} style={({ pressed }) => [styles.choice, pressed && styles.pressed, !active && styles.inactive]}>
       <View style={styles.choiceNumber}><Text style={styles.choiceNumberText}>{number}</Text></View>
       <View style={styles.flex}>
@@ -403,7 +393,7 @@ function BookingCard({ card, active, signedIn, rtl, locale, phrases, onChoose }:
     case "lawyer":
       return (
         <View style={styles.booking}>
-          {(card.lawyers ?? []).map((lawyer, index) => choice(lawyer.name, index + 1, lawyer.name, [
+          {(card.lawyers ?? []).map((lawyer, index) => choice(index + 1, lawyer.name, [
             `${lawyer.city} · ${lawyer.yearsExperience} ${phrases.yearsExperience}`,
             lawyer.locales.map(languageName).join(", "),
             ...(lawyer.nextStart ? [`🕑 ${formatIst(lawyer.nextStart, tag)}`] : []),
@@ -420,7 +410,7 @@ function BookingCard({ card, active, signedIn, rtl, locale, phrases, onChoose }:
           {card.lawyerName ? <Text style={[styles.cardTitle, rtl && styles.rtlText]}>{card.lawyerName}</Text> : null}
           {(card.times ?? []).map((start, index) => {
             const when = formatIst(start, tag);
-            return choice(String(start), index + 1, when, [], { kind: "booking", action: "choose_time", option: index + 1, label: when });
+            return choice(index + 1, when, [], { kind: "booking", action: "choose_time", option: index + 1, label: when });
           })}
         </View>
       );

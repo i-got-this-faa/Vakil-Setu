@@ -66,7 +66,6 @@ async function bookingsFor(ctx: ReadCtx, caseId: Id<"cases"> | undefined) {
 export const capabilities = query({ args: {}, handler: async () => ({
   configured: dgxConfig(process.env).kind === "configured" || geminiConfig(process.env).kind === "configured",
   locales: voiceAllowedLanguages(process.env),
-  guestTurns: VOICE_LIMITS.guestTurns,
   audioSeconds: VOICE_LIMITS.audioSeconds,
   audioBytes: VOICE_LIMITS.audioBytes,
 }) });
@@ -84,7 +83,8 @@ export const get = query({ args: { conversationId: v.id("conversations"), guestT
     turnCount: conversation.turnCount,
     updatedAt: conversation.updatedAt,
     isGuest: actor.kind === "guest",
-    guestTurnsLeft: actor.kind === "guest" ? Math.max(0, VOICE_LIMITS.guestTurns - actor.session.turnCount) : null,
+    // Older mobile bundles use zero to show a sign-in gate.
+    guestTurnsLeft: null,
     turns: turns.map(turn => ({ _id: turn._id, requestId: turn.requestId, inputKind: turn.inputKind, transcript: turn.transcript, reply: turn.reply, createdAt: turn.createdAt, ...(turn.attachment ? { attachment: { fileName: turn.attachment.fileName, contentType: turn.attachment.contentType } } : {}) })),
     bookings: await bookingsFor(ctx, conversation.caseId),
   };
@@ -170,7 +170,6 @@ export const reserve = internalMutation({ args: { conversationId: v.optional(v.i
     if (conversation.turnCount >= VOICE_LIMITS.turnsPerConversation) return { kind: "unavailable" as const, reason: "conversation_full", conversationId: conversation._id };
   }
   if (actor.kind === "guest") {
-    if (actor.session.turnCount >= VOICE_LIMITS.guestTurns) return { kind: "unavailable" as const, reason: "guest_limit", ...(conversation ? { conversationId: conversation._id } : {}) };
     if (await recentAttempts(ctx, "guest", LIMITS.hourMs, VOICE_LIMITS.guestTurnsPerHourGlobal) >= VOICE_LIMITS.guestTurnsPerHourGlobal) return { kind: "unavailable" as const, reason: "busy", ...(conversation ? { conversationId: conversation._id } : {}) };
   } else if (await recentAttempts(ctx, `account:${actor.account._id}`, VOICE_LIMITS.dayMs, VOICE_LIMITS.accountTurnsPerDay) >= VOICE_LIMITS.accountTurnsPerDay) {
     return { kind: "unavailable" as const, reason: "rate_limited", ...(conversation ? { conversationId: conversation._id } : {}) };

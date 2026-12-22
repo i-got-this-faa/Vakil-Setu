@@ -46,7 +46,7 @@ describe("voice conversation", () => {
     expect(view?.turns).toHaveLength(1);
     expect(view?.turns[0]).toMatchObject({ transcript: answer().transcript, reply: { kind: "reply", text: "यह कब हुआ?" } });
     expect(view?.profile).toMatchObject({ domain: "property", urgency: "high", city: "Ludhiana" });
-    expect(view?.guestTurnsLeft).toBe(VOICE_LIMITS.guestTurns - 1);
+    expect(view?.guestTurnsLeft).toBeNull();
     const turn = await t.run(async ctx => await ctx.db.query("conversationTurns").first());
     expect(turn?.dispatch).toMatchObject({ model: "gemini-test-model", recipientOrigin: "https://generativelanguage.googleapis.com" });
     expect(await t.run(async ctx => (await ctx.db.query("guestSessions").first())?.tokenHash)).not.toContain("guest-token");
@@ -69,15 +69,17 @@ describe("voice conversation", () => {
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
-  it("stops guests after the free turns, without charging failed answers", async () => {
-    const { t, fetchMock } = setup();
-    fetchMock.mockImplementationOnce(async () => new Response("{}", { status: 500 }));
-    const failed = await t.action(api.voice.send, guestTurn());
-    expect(failed).toMatchObject({ kind: "unavailable", reason: "provider_failed" });
-    const conversationId = failed.conversationId as Id<"conversations">;
-    for (let i = 0; i < VOICE_LIMITS.guestTurns; i++) expect((await t.action(api.voice.send, guestTurn(conversationId))).kind).toBe("available");
-    expect(await t.action(api.voice.send, guestTurn(conversationId))).toMatchObject({ kind: "unavailable", reason: "guest_limit" });
-    expect((await t.query(api.conversations.get, { conversationId, guestToken: GUEST }))?.guestTurnsLeft).toBe(0);
+  it("continues the same guest conversation past the former ten-turn gate", async () => {
+    const { t } = setup();
+    const first = await t.action(api.voice.send, guestTurn());
+    if (first.kind !== "available") throw new Error("expected reply");
+    const conversationId = first.conversationId as Id<"conversations">;
+    for (let i = 1; i < 11; i++) {
+      expect(await t.action(api.voice.send, guestTurn(conversationId))).toMatchObject({ kind: "available", conversationId });
+    }
+    const conversation = await t.query(api.conversations.get, { conversationId, guestToken: GUEST });
+    expect(conversation).toMatchObject({ isGuest: true, guestTurnsLeft: null, turnCount: 11 });
+    expect(conversation?.turns).toHaveLength(11);
   });
 
   it("keeps conversations private to their owner", async () => {
@@ -105,7 +107,6 @@ describe("voice conversation", () => {
     const mine = await user.query(api.conversations.get, { conversationId });
     expect(mine).toMatchObject({ isGuest: false, guestTurnsLeft: null });
     expect(await user.query(api.conversations.latest, {})).toMatchObject({ _id: conversationId });
-    // Signed-in people keep talking past the guest limit.
     expect((await user.action(api.voice.send, { conversationId, locale: "hi", requestId: "signed-in-1", input: { kind: "text", text: "मेरे पास किराया रसीद है" }, consent: true })).kind).toBe("available");
     const other = t.withIdentity({ subject: "someone-else" });
     await other.mutation(api.accounts.ensure, { role: "user", displayName: "Other", locale: "en" });
