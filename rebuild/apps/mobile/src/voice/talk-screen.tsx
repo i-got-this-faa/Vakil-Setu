@@ -63,7 +63,7 @@ export function TalkScreen({ locale }: { locale: VoiceLocale }) {
   const [attaching, setAttaching] = useState(false);
   const [draft, setDraft] = useState("");
   const awaitingSpeech = useRef<string | null>(null);
-  const greeted = useRef(false);
+  const greeted = useRef<VoiceLocale | null>(null);
 
   const submit = useCallback(async (input: Input) => {
     if (sending || starting || guestSignInRequired || claimingGuest) return;
@@ -118,10 +118,10 @@ export function TalkScreen({ locale }: { locale: VoiceLocale }) {
   const lastTurnId = turns.at(-1)?._id;
   const empty = turns.length === 0;
   useEffect(() => {
-    if (greeted.current || !speaker.ready || !empty || (conversationId && data === undefined)) return;
-    greeted.current = true;
+    if (greeted.current === locale || !speaker.ready || !empty || (conversationId && data === undefined)) return;
+    greeted.current = locale;
     speaker.speak("greeting", phrases.greeting);
-  }, [speaker, empty, conversationId, data, phrases.greeting]);
+  }, [speaker, empty, conversationId, data, phrases.greeting, locale]);
 
   const scroll = useRef<ScrollViewInstance>(null);
   const suggestLawyer = data?.profile.suggestLawyer === true;
@@ -170,7 +170,7 @@ export function TalkScreen({ locale }: { locale: VoiceLocale }) {
       // Guest sends create conversations on demand with the same guest token.
       const id = account.kind === "ready" ? await startNew({ locale, consent: true }) : null;
       awaitingSpeech.current = null;
-      greeted.current = false;
+      greeted.current = null;
       setDraft("");
       setConversationId(id);
     } catch (error) {

@@ -1,4 +1,4 @@
-name: Android APK
+﻿name: Android APK
 
 on:
   workflow_dispatch:
@@ -13,7 +13,7 @@ jobs:
     timeout-minutes: 60
     env:
       CI: true
-      EXPO_PUBLIC_CONVEX_URL: ${{ vars.EXPO_PUBLIC_CONVEX_URL }}
+      EXPO_PUBLIC_CONVEX_URL: ${{ vars.MOBILE_VOICE_CONVEX_URL }}
       EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY: ${{ vars.EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY }}
 
     steps:

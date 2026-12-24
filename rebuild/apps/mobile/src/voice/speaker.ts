@@ -19,6 +19,12 @@ function deviceVoices(): Promise<DeviceVoice[]> {
 const LIP_TICK_MS = 260;
 const CLIP_WAIT_MS = 12_000;
 
+// These greetings must work even without network access or a matching Android voice.
+const greetings = {
+  doi: require("../../assets/greeting-doi.wav") as number,
+  ks: require("../../assets/greeting-ks.wav") as number,
+};
+
 /**
  * Plays server-generated speech sentence by sentence and falls back to the phone's own voice when needed.
  * `canSpeak` is false only when neither is available; the text stays large on screen.
@@ -105,7 +111,7 @@ export function useSpeaker(locale: VoiceLocale) {
   }, [done, language, locale, tickWord]);
 
   // Plays one clip; resolves true when it finished, false if it was stopped or failed.
-  const playClip = useCallback((url: string, mine: number) => new Promise<boolean>((resolve) => {
+  const playClip = useCallback((url: string | number, mine: number) => new Promise<boolean>((resolve) => {
     if (session.current !== mine) return resolve(false);
     let settled = false;
     let clip: AudioPlayer | null = null;
@@ -133,7 +139,7 @@ export function useSpeaker(locale: VoiceLocale) {
     };
     finishClip.current = finish;
     try {
-      clip = createAudioPlayer({ uri: url }, { updateInterval: 100 });
+      clip = createAudioPlayer(typeof url === "number" ? url : { uri: url }, { updateInterval: 100 });
       player.current = clip;
       // Bound both the initial download and a stall after playback has started.
       waitTimer = setTimeout(() => finish(false), CLIP_WAIT_MS);
@@ -194,6 +200,10 @@ export function useSpeaker(locale: VoiceLocale) {
         // Device speech may still work if player session setup fails.
       }
       if (session.current !== mine) return;
+      if (id === "greeting" && (locale === "doi" || locale === "ks")) {
+        if (await playClip(greetings[locale], mine)) return done(id, mine);
+        if (session.current !== mine) return;
+      }
       if (!natural) return speakOnDevice(id, text, mine);
       if (!pieces.length) return done(id, mine);
       // Give the first sentence a head start, then keep upcoming clips in flight during playback.
